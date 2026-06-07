@@ -1,0 +1,60 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - first-iteration
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  # JOB 1: Проверка кода и тесты
+  test:
+    name: Run tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - name: Install dependencies
+        run: go mod download
+
+      - name: Run tests
+        run: go test -v ./...
+
+  # JOB 2: Сборка и публикация в DockerHub (только при создании тега)
+  docker:
+    name: Build and push Docker image
+    runs-on: ubuntu-latest
+    # Этот job выполняется только если есть тег (например, v1.0.0)
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: test  # Ждём успешного выполнения тестов
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.DOCKER_USERNAME }}/parcel-tracker:latest
+            ${{ secrets.DOCKER_USERNAME }}/parcel-tracker:${{ github.ref_name }}
